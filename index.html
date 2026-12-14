@@ -58,6 +58,13 @@ pre,textarea,.solution{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;fo
 pre,textarea{padding:14px;background:#f6f8fa;border-radius:6px}
 textarea{background:white;resize:vertical}
 .solution{margin-top:10px}
+.ans{scroll-margin-top:16px}
+.ans ol{padding-left:24px}
+.ans li{margin:9px 0}
+.ans li::marker,summary{color:var(--green);font-weight:bold}
+summary{cursor:pointer;padding:12px 0}
+.example{padding:10px 14px;background:#eff8f6;border-left:3px solid var(--green);white-space:pre-line}
+.answerText{white-space:pre-wrap;margin:10px 0;line-height:1.85}
 img{max-width:100%;height:auto}
 .drawing{display:block;width:100%;max-width:420px;height:auto;margin:14px auto}
 .pictures{display:flex;align-items:flex-start;gap:4%;justify-content:center;margin:14px 0}
@@ -411,9 +418,56 @@ function pick(k){
  }else{a.v=k;grade(q.a===k)}
 }
 function flip(){
- let q=now();s.answers[q.i]={reveal:true};save();render();showAnswer()
+ const id=now().i
+ s.answers[id]={reveal:true}
+ const entry=s.hist[id]??={times:0}
+ entry.review=true
+ save();render();showAnswer()
 }
-function showAnswer(){document.querySelector('.ans')?.scrollIntoView({block:'nearest'})}
+function showAnswer(){document.querySelector('.ans')?.scrollIntoView({block:now().opts?'nearest':'start'})}
+const lessons={
+ 201:['从头到尾看一遍，记下最小值和最大值的位置，最后只交换这两个位置上的数。','原来　4　9　2　6\n交换　4　2　9　6',
+ '先看 4。此时只见过一个数，暂时把第 1 个位置同时记为最大和最小的位置。',
+ '看到 9，比 4 大。把最大值的位置改成第 2 个。',
+ '看到 2，比 4 小。把最小值的位置改成第 3 个。最后的 6 介于 2 和 9 之间，两个位置都不用改。',
+ '先把 9 临时存起来，把 2 写到第 2 个位置，再把存好的 9 写到第 3 个位置。这样两个数都不会丢。'],
+ 211:['把要删的那一段跳过去，用后面的数依次填上空位。','从第 2 个数起删 2 个\n3、5、7、9、8 → 3、9、8',
+ '要删 5 和 7。第一个空位在第 2 格，需要向左挪 2 格。','把第 4 格的 9 写到第 2 格，再把第 5 格的 8 写到第 3 格。','把有效长度从 5 改成 3，后面两格就不再属于这张表。'],
+ 220:['沿链表走一遍，始终记住目前遇到的第一个最大结点。','3 → 8 → 5 → 8，返回第 2 个结点。','先记住 3。遇到更大的 8，就改记第 2 个结点。','5 比 8 小，最后的 8 又和它相等，两次都不用换。','返回记住的结点。只用大于号，才能让第一个 8 留下来。'],
+ 228:['记住第一个最大结点前面的结点，让它直接连向最大结点的下一位。','3 → 8 → 5 → 8 变成 3 → 5 → 8。','从头结点出发，检查下一个数。发现第一个 8 最大时，记下它前面的 3。','再次看到 8 时不更新。把 3 的下一站从第一个 8 改成 5。','释放被跳过的结点。若最大值在第一位，就改头结点的链接。'],
+ 463:['从左往右找到第一处不同，就能判断哪个串排在前面。','cat 排在 car 后面，car 排在 card 前面。','先比较 c 和 a 这两个相同的位置，继续往后。','第三位 t 大于 r，所以比较 cat 和 car 时返回正数。','如果公共部分全相同，就用前串长度减后串长度。car 比 card 短，返回负数。完全相同返回 0。'],
+ 475:['只改第一对相邻的 a 和 b，再插入一个新结点。','cabab → cxyzab','连续看两个字符。跳过 ca，找到第一对 ab。','先让新结点 z 指向 b 原来的下一位，保住后半串。','把 a、b 改成 x、y，让 y 指向 z，立刻停止。后面的 ab 就不会被改。'],
+ 971:['在有序表里先看中间值，每比较一次就能排除一半。','在 2、5、8、12、16 中找 12。','先看正中的 8。12 更大，排除 8 和左边所有数。','只剩 12 和 16。中点向下取整，正好找到 12。','返回下标 3，也就是第 4 个位置。如果左边界越过右边界还没找到，就返回 −1。'],
+ 982:['从第一项开始逐个比较，遇到要找的数就停。','在 6、3、9、3 中找 3。','第一个数 6 不相等，继续。','第二个数 3 正好相等，返回下标 1。后面的 3 不再检查。','一直走到表尾都没找到，就返回 −1。']
+}
+for(const [id,order,result,steps] of [
+ [717,'根、左、右','ABDC',['先写根 A。','进入左边，先写 B，再写它的左孩子 D。','回到 A，最后写右孩子 C。']],
+ [722,'左、根、右','DBAC',['从 A 向左走到 B，再向左走到 D，先写 D。','回到 B 写 B。左边结束，回到根写 A。','最后写右边的 C。']],
+ [729,'左、右、根','DBCA',['先处理左边。D 没有孩子，写 D，然后写 B。','再处理右边，写 C。','两边都结束，最后写根 A。']]
+])lessons[id]=[`每棵子树都按“${order}”的顺序访问。遇到空位置，就返回上一层。`,`A 的左孩子是 B，右孩子是 C。B 还有一个左孩子 D。\n遍历结果为 ${result}。`,...steps]
+function explanation(q,answer,hint){
+ const lesson=lessons[q.i]
+ const [summary,example,...steps]=lesson||[]
+ const tip=`<div class="hint">${I('lightbulb')}<span>${esc(q.e.slice(0,hint))}</span></div>`
+ const why=`<p>${esc(q.e.slice(hint))}</p>`
+ if(lesson)return `<p>${esc(summary)}</p>${tip}<div class="example">${esc(example)}</div>
+ <ol>${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>
+ <details><summary>考试写法 · 伪代码与符号说明</summary>
+ <p>${esc(symbols[q.i]||'T 表示当前子树的根，data 是结点值，left、right 分别指向左右孩子。输出就是写下当前值。')}</p>
+ <pre>${esc(answer)}</pre>${why}</details>`
+ const big=!q.opts&&q.t!=='填空题'
+ return `${big?tip+why:''}${diagram(q.i)}<div class="${big?'answerText':'solution'}">${esc(answer)}</div>${big?'':tip+why}`
+}
+const symbols={
+ 201:'a 是顺序表，n 是元素个数。下标从 0 开始，lo 记最小值的下标，hi 记最大值的下标。lo=hi=0 表示开始都指向第一个数。j 是正在检查的下标，a[j] 是这个位置的数。本例最后 lo=2、hi=1。少于两个数时无需交换。',
+ 211:'n 是表长，i 是从 1 开始数的删除位置，k 是删除个数。数组从 0 编号，所以第一个空位是 i−1。j 是待填下标，j+k 是要搬来的数的下标。',
+ 220:'L 是头结点，next 表示下一个结点，data 是数值。best 记当前最大结点，p 是正在看的结点。',
+ 228:'L 是头结点。p 在链上移动，p.next 是待比较结点。best 保存最大结点的前一个结点，q 是待删结点。',
+ 463:'s、t 是两个串，m、n 是各自长度。i 从 0 开始，min 取较短的长度。字符码之差只看正负。',
+ 475:'s 是头结点，p 和 q 指向相邻两个字符。data 存字符，next 指向下一个结点。',
+ 971:'a 是升序表，n 是长度，x 是目标值。l、r 是左右边界下标，m 是中点下标，⌊ ⌋ 表示向下取整。',
+ 982:'a 是顺序表，n 是表长，x 是目标值。i 从 0 开始，a[i] 就是第 i+1 个数。'
+}
 function grade(ok){
  let id=now().i,a=s.answers[id]??={}
  a.text=s.draft[id]||''
@@ -491,9 +545,8 @@ function render(){
  `<textarea rows="${q.t=='填空题'?2:4}" placeholder="写下答案，或在心里默答" oninput="s.draft[now().i]=this.value;save()" ${a.reveal?'readonly':''}>${esc(a.text||s.draft[q.i]||'')}</textarea>
  ${a.reveal?'':`<button class="primary" onclick="flip()">${I('eye')}查看答案</button>`}`}
  ${a.reveal?`<section class="ans" aria-live="polite"><div class="row">${a.done?`<strong class="${a.ok?'good':'bad'}">${a.ok?'回答正确':'待巩固'}</strong>`:''}<b>参考答案</b></div>
- ${diagram(q.i)}<div class="solution">${esc(answer)}</div>
- <div class="hint">${I('lightbulb')}<span>${esc(q.e.slice(0,hint))}</span></div>
- <p>${esc(q.e.slice(hint))}</p>
+ ${!q.opts&&h?.review?'<small class="good">已加入待复习</small>':''}
+ ${explanation(q,answer,hint)}
  ${a.done?`<button class="${h.review?'on':''}" onclick="mark()">${I(h.review?'circle-check':'bookmark')}${h.review?'已加入复习 · 移出':'没记住'}</button>`:
  `<div class="row"><button onclick="grade(false)">${I('circle-x')}没记住</button><button class="primary" onclick="grade(true)">${I('circle-check')}记住了</button></div>`}</section>`:''}
  <footer><button ${!s.pos?'disabled':''} onclick="go(s.pos-1)">${I('chevron-left')}上一题</button>
