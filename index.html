@@ -328,17 +328,59 @@ const names=['全部章节','概论','线性表','栈与队列','串','数组与
 const I=n=>icons[n],esc=_.escape,letters='ABCD',key='zhixu-v1',byId=_.keyBy(bank,'i')
 const el=id=>document.getElementById(id),pop=el('popup')
 el('logo').innerHTML=I('layers')
-let s={c:0,type:'全部题型',random:false,ids:bank.map(q=>q.i),pos:0,hist:{},answers:{},draft:{}}
-try{Object.assign(s,JSON.parse(localStorage.getItem(key)))}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{el('warn').textContent='当前浏览器无法保存记录，本次进度仅在页面内有效。'}}
+let s={c:0,type:'全部题型',random:false,ids:bank.map(q=>q.i),pos:0,hist:{},answers:{},draft:{},rounds:{},last:{}}
+const roundKey=({c,type,random})=>`${c}:${type}:${Number(random)}`
+function remember(round){
+ if(round.c<0)return
+ const id=roundKey(round)
+ s.rounds[id]=_.pick(round,['c','type','random','ids','answers','pos','draft'])
+ s.last[round.c]=id
+}
+let saved=false,readFailed=false
+try{
+ Object.assign(s,JSON.parse(localStorage.getItem(key)))
+ if(s.previous?.ids)remember({...s.previous,draft:s.previous.draft||{...s.draft}})
+}catch{readFailed=true}
+function save(){
+ try{
+  if(readFailed)throw new Error()
+  localStorage.setItem(key,JSON.stringify(s))
+  saved=true
+  el('warn').textContent=''
+ }catch{
+  saved=false
+  el('warn').textContent=readFailed?'无法读取本机进度，已暂停保存，避免覆盖旧记录。':'未能保存进度，请检查浏览器的站点存储设置和剩余空间。'
+ }
+ if(el('saved'))el('saved').textContent=saved?'已保存到本机':'未保存'
+}
 const now=()=>byId[s.ids[s.pos]],count=()=>Object.values(s.hist).filter(h=>h.review).length
-function start(c,type='全部题型',random=s.random){
+function chapter(c){
+ const last=s.rounds[s.last[c]]
+ if(c===s.c){pop.close();return}
+ start(c,last?.type||'全部题型',last?.random??s.random)
+}
+function exitReview(){
+ const prev=s.previous
+ if(!prev)return chapter(0)
+ delete s.previous
+ start(prev.c,prev.type,prev.random)
+}
+function start(c,type='全部题型',random=s.random,restart=false){
  pop.close()
- if(c==-1&&s.c!=-1&&count())s.previous=_.pick(s,['c','type','random','ids','answers','pos'])
- if(s.c==-1&&c==0&&s.previous){Object.assign(s,s.previous);delete s.previous;return go(s.pos)}
+ remember(s)
+ if(c===-1&&s.c!==-1&&count())s.previous=_.pick(s,['c','type','random'])
+ if(c!==-1)delete s.previous
+ const id=roundKey({c,type,random})
+ const prior=s.rounds[id]
+ if(prior&&!restart){
+  Object.assign(s,prior)
+  delete s.rounds[id]
+  return go(s.pos)
+ }
  let ids=bank.filter(q=>(c==-1?s.hist[q.i]?.review:!c||q.c==c)&&(type=='全部题型'||q.t==type)).map(q=>q.i)
  if(!ids.length){modal('待复习','<p>目前没有待复习的题目。</p>');return}
- Object.assign(s,{c,type,random,ids:random?_.shuffle(ids):ids,answers:{},pos:0})
+ delete s.rounds[id]
+ Object.assign(s,{c,type,random,ids:random?_.shuffle(ids):ids,answers:{},draft:{},pos:0})
  go(0)
 }
 function go(j){pop.close();s.pos=j;save();render();window.scrollTo(0,0)}
@@ -347,7 +389,11 @@ function modal(title,body){
  pop.showModal();pop.scrollTop=0
 }
 function chapters(){
- return names.map((n,i)=>`<button class="chapter ${s.c===i?'on':''}" onclick="start(${i})">${i?`<span class="number">0${i}</span>`:I('book-open')}${n}<small class="end">${bank.filter(q=>!i||q.c===i).length}</small></button>`).join('')
+ return names.map((n,i)=>{
+  const r=s.c===i?s:s.rounds[s.last[i]]
+  const label=r?`${r.pos+1}/${r.ids.length}`:bank.filter(q=>!i||q.c===i).length
+  return `<button class="chapter ${s.c===i?'on':''}" onclick="chapter(${i})">${i?`<span class="number">0${i}</span>`:I('book-open')}${n}<small class="end">${label}</small></button>`
+ }).join('')
 }
 function sheet(){
  modal('答题卡 · '+s.ids.length+' 题',`<small>本轮已答 ${Object.values(s.answers).filter(v=>v.done).length} 题</small><div class="grid">${s.ids.map((id,j)=>{
@@ -416,7 +462,7 @@ function next(){
  const j=s.ids.findIndex(id=>!s.answers[id]?.done)
  modal('本轮练习',`<p>已答 ${done.length} / ${s.ids.length} 题，答对 ${done.filter(a=>a.ok).length} 题。</p>
  ${j>=0?`<button class="primary" onclick="go(${j})">继续未答题</button>`:''}
- <p><button onclick="start(${s.c==-1&&!count()?0:s.c},s.type,true)">${I('shuffle')}打乱再练</button></p>
+ <p><button onclick="${s.c===-1&&!count()?'exitReview()':'start(s.c,s.type,true,true)'}">${I('shuffle')}${s.c===-1&&!count()?'退出复习':'打乱再练'}</button></p>
  ${count()?`<button onclick="start(-1)">复习 ${count()} 题</button>`:''}`)
 }
 function render(){
@@ -433,7 +479,7 @@ function render(){
  el('app').innerHTML=`
  <div class="row tools"><button class="plain mobile" title="选择章节" aria-label="选择章节" onclick="modal('章节练习',chapters())">${I('menu')}</button>
  <div class="switch">${['顺序','打乱'].map((mode,j)=>`<button class="${s.random==j?'active':''}" onclick="if(s.random!=${j})start(s.c,s.type,${!!j})">${I(j?'shuffle':'list-ordered')}${mode}</button>`).join('')}</div>
- ${s.c==-1?'<button class="end" onclick="start(0)">退出复习</button>':`<select class="end" aria-label="题型" onchange="start(s.c,this.value)">${types.map(t=>`<option ${s.type==t?'selected':''}>${t}</option>`).join('')}</select>`}</div>
+ ${s.c==-1?'<button class="end" onclick="exitReview()">退出复习</button>':`<select class="end" aria-label="题型" onchange="start(s.c,this.value)">${types.map(t=>`<option ${s.type==t?'selected':''}>${t}</option>`).join('')}</select>`}</div>
  <div class="panel"><div class="row"><b>${s.pos+1} <small>/ ${s.ids.length}</small></b><span class="muted">${s.c==-1?'待复习':names[s.c]}</span>
  <button class="end plain" onclick="sheet()">${I('layout-grid')}答题卡</button></div>
  <div class="track"><div style="width:${(s.pos+1)/s.ids.length*100}%"></div></div>
@@ -453,8 +499,9 @@ function render(){
  <footer><button ${!s.pos?'disabled':''} onclick="go(s.pos-1)">${I('chevron-left')}上一题</button>
  <button class="end primary" onclick="next()">${end?'本轮小结':'下一题'}${I('chevron-right')}</button></footer></div>
  <div class="row stats"><span>本轮已答 ${Object.values(s.answers).filter(v=>v.done).length} 题</span>
- <button class="end plain" onclick="if(confirm('重新开始本轮？累计记录和待复习题目将保留。'))start(s.c,s.type,s.random)">${I('rotate-ccw')}${s.random?'重新打乱':'重新练习'}</button></div>
+ <button class="end plain" onclick="if(confirm('重新开始本轮？其他章节、累计记录和待复习题目将保留。'))start(s.c,s.type,s.random,true)">${I('rotate-ccw')}${s.random?'重新打乱':'重新练习'}</button></div>
+ <small id="saved" role="status">${saved?'已保存到本机':'未保存'}</small>
  ${location.protocol=='http:'?'<a class="muted" download="知序题库.html" href="./index.html">下载离线版</a>':''}`
 }
-render();save()
+save();render()
 </script></body></html>
